@@ -28,7 +28,7 @@ def plot_graphs(settings, genotype,output_directory, sample_code, first_allele, 
 
     #plot waterfall
     if settings["plot_waterfalls"]:
-        reads = [r.interflanking_seq for r in genotype.repeats if not r.discarded]
+        reads = [ (r.start_flank_seq, r.interflanking_seq, r.end_flank_seq) for r in genotype.repeats if not r.discarded] # start, middle, end flank 
         plot_directory = output_directory+ "/Plots/waterfalls/"+sample_code+".png"
 
         draw_waterfall(
