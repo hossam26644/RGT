@@ -19,6 +19,8 @@ from pathlib import Path
 # ── constants ────────────────────────────────────────────────────────────────
 BLANK   = (1.0, 1.0, 1.0)
 UNKNOWN = (0.75, 0.75, 0.75)
+START_COLOR = (0.2, 0.6, 0.2) # green
+END_COLOR = (0.95, 0.55, 0.1) # orange
 
 _DEFAULT_COLORS: dict[str, str] = {
     "CAG": "#DB6968",
@@ -56,6 +58,7 @@ def _build_color_map(user_units: list[str]) -> OrderedDict[str, tuple]:
 def _motif_raster(
     reads: list[str],
     color_map: OrderedDict[str, tuple],
+    parts
 ) -> np.ndarray:
     """
     Build (n_reads × max_len × 3) float32 RGB raster.
@@ -77,6 +80,9 @@ def _motif_raster(
         # mark entire read extent as UNKNOWN first
         raster[i, :slen] = UNKNOWN
         # paint matched motifs
+        read = parts[i]
+        raster[i, 0 : len(read[0])] = START_COLOR
+        raster[i, len(read[0] + read[1]) : slen] = END_COLOR
         for match in pattern.finditer(seq):
             color = color_map[match.group()]
             raster[i, match.start():match.end()] = color
@@ -104,15 +110,17 @@ def draw_waterfall(
         raise ValueError("reads list is empty")
 
     #sort reads by length
-    reads = sorted(reads, key=len, reverse=True)
+    #reads = sorted(reads, key=len, reverse=True)
+    reads = sorted(reads, key=lambda read: len(read[0]) + len(read[1]) + len(read[2]), reverse=True) # change key=len to read the total of the 3 (start, middle, end)
+    full_reads = [ read[0] + read[1] + read[2] for read in reads] # start, middle, end flanks
     user_units  = settings["repeat_units"]
     color_map   = _build_color_map(user_units)
 
     # retain only units that actually appear in at least one read (keeps legend clean)
-    present = {u for seq in reads for u in color_map if u in seq}
+    present = {u for seq in full_reads for u in color_map if u in seq}
     color_map = OrderedDict((u, c) for u, c in color_map.items() if u in present)
 
-    raster = _motif_raster(reads, color_map)
+    raster = _motif_raster(full_reads, color_map, reads)
 
     fig, ax = plt.subplots(figsize=(10, max(3, len(raster) * 0.15)))
     ax.imshow(raster, origin='lower', aspect='auto', interpolation='nearest')
@@ -126,6 +134,9 @@ def draw_waterfall(
         mpatches.Patch(color=color, label=motif)
         for motif, color in color_map.items()
     ]
+    patches.append(mpatches.Patch(color=START_COLOR, label="start flank")) #add start flank to legend
+    patches.append(mpatches.Patch(color=END_COLOR, label="end flank")) #add end flank to legend
+
     ax.legend(handles=patches, bbox_to_anchor=(1.02, 0.6),
               loc='upper left', frameon=False, fontsize=7)
 
